@@ -1905,7 +1905,29 @@ function paintTextCmd(t,toks,raw){
   while(pEls.some(q=>q.t==='text'&&Math.abs(q.cy-cy)<fs*.9)){cy+=fs*1.15;if(cy>860)cy=170+(cy%100);}
   const el={id:++pid,t:'text',txt,font:PT_FONTS[fontI>=0?fontI:1][0],fill:f,stroke:ptStroke(f),fs,w,cx,cy,sc:1,rot:0};
   pEls.push(el);pLast=el.id;renderPainting(el.id);return true;}
+
+/* ===== فهم أذكى: حشو مهذّب + تصحيح أخطاء السمع القريبة ===== */
+const FILL=/(^| )(لو سمحت|من فضلك|يا كلود|يا كلاود|ممكن|طيب|يلا|الان|بسرعه|بليز|يا ريت|لو تكرمت)(?= |$)/g;
+const CMDV='ارسم اضف امسح احذف اكتب كبر صغر غير اجعل حرك ضع اعرض اشرح خلفيه لوحه ارض سماء غروب ليل نهار بحر صحراء عشب خضراء تراجع اخفي اظهر قدام خلف امام اسرع ابطئ'.split(' ');
+let VOCS=null,VOCN=0;const FZ=new Map();
+function vocab(){if(VOCS&&VOCN===ENT.size)return VOCS;VOCS=new Set(CMDV);ENT.forEach((v,k)=>String(k).split(' ').forEach(w=>{if(w.length>=3)VOCS.add(w);}));VOCN=ENT.size;FZ.clear();return VOCS;}
+function lev(a,b,m){if(Math.abs(a.length-b.length)>m)return m+1;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];let lo=i;for(let j=1;j<=b.length;j++){const v=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));c.push(v);if(v<lo)lo=v;}if(lo>m)return m+1;p=c;}return p[b.length];}
+function fuzzyTok(w){
+  const n=norm(w);if(n.length<4||/[0-9a-z]/i.test(n))return w;
+  const V=vocab();if(V.has(n)||V.has(n.replace(/^ال/,''))||V.has('ال'+n))return w;
+  if(FZ.has(n))return FZ.get(n);
+  for(let i=0;i<n.length-1;i++){const sw=n.slice(0,i)+n[i+1]+n[i]+n.slice(i+2);if(sw!==n&&V.has(sw)){FZ.set(n,sw);return sw;}}
+  const m=n.length>=8?2:1;let best=null,bd=m+1,uniq=true;
+  for(const v of V){if(Math.abs(v.length-n.length)>m||v.length<4)continue;const d=lev(n,v,m);if(d<bd){bd=d;best=v;uniq=true;}else if(d===bd&&d<=m&&v!==best)uniq=false;}
+  const out=(best&&bd<=m&&uniq)?best:w;FZ.set(n,out);return out;}
+function prep(raw){
+  let t=String(raw);
+  t=t.replace(/(^|\s)(لو سمحت|من فضلك|يا كلود|يا كلاود|ممكن|طيب|يلا|بليز|لو تكرمت)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim()||String(raw);
+  const n=norm(t);
+  if(/(^| )(اكتب\S*|نكتب|سجل|لوجو|شعار|اسم|كلمه|عباره|جمله|نص)( |$)/.test(n))return t;
+  return t.split(/\s+/).map(fuzzyTok).join(' ');}
 function hear(raw,final,alts){
+  raw=prep(raw);
   const sp=stylePre(raw);
   if(!sp)return hear0(raw,final,alts);
   if(final!==true)return hear0(sp.raw,final,alts);
@@ -1979,15 +2001,33 @@ const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 function msg(t){const m=$('msg');m.textContent=t||'';m.classList.toggle('show',!!t);}
 function dotUI(){$('dot').classList.toggle('live',want&&(running||!!dict));}
 function showTyping(){$('form').classList.add('show');$('typed').focus();}
+
+/* استجابة أسرع: إذا توقّف الكلام نحو نصف ثانية ننفّذ الأمر فوراً دون انتظار نهاية التعرّف */
+let earlyT=0,earlyNorm='',earlyWords=0,earlyAt=0;
+const OPENV=/(^| )(ارسم\S*|اضف\S*|اكتب\S*|ضع|حط|اريد|اعرض|ورني|غير|اجعل|كبر|صغر|حرك|ضيف|زد|على|في|مع|و|ثم|بطريقه|بلون|بخط|الى)$/;
+function earlyFire(txt){
+  const n=norm(txt),w=txt.split(/\s+/).filter(Boolean);
+  if(w.length<2&&!ENT.has(canon(n)))return;
+  if(OPENV.test(n))return;
+  let rem=txt;
+  if(earlyNorm&&Date.now()-earlyAt<9000&&n.startsWith(earlyNorm)){rem=w.slice(earlyWords).join(' ');if(!norm(rem))return;}
+  earlyNorm=n;earlyWords=w.length;earlyAt=Date.now();lastFin=Date.now();
+  hear(rem,true);}
+function earlyFinal(txt,al){
+  const n=norm(txt),w=txt.split(/\s+/).filter(Boolean);
+  if(earlyNorm&&Date.now()-earlyAt<9000){
+    if(n===earlyNorm||earlyNorm.startsWith(n)){earlyNorm='';return;}
+    if(n.startsWith(earlyNorm)){const rem=w.slice(earlyWords).join(' ');earlyNorm='';if(norm(rem))hear(rem,true,al);return;}}
+  earlyNorm='';hear(txt,true,al);}
 function startRec(){
   if(!rec){
-    rec=new SR();rec.lang='ar-SA';rec.interimResults=true;rec.continuous=!MOBILE;rec.maxAlternatives=3;
+    rec=new SR();rec.lang='ar-SA';rec.interimResults=true;rec.continuous=!MOBILE;rec.maxAlternatives=5;
     rec.onstart=()=>{running=true;startFails=0;lastEvt=Date.now();msg('');dotUI();mst(gaps?'يستمع ✓ (أُعيد '+gaps+')':'يستمع ✓');setTimeout(()=>{if(running&&Date.now()-lastEvt>0)mst('');},2500);};
     rec.onaudiostart=rec.onsoundstart=rec.onspeechstart=()=>{lastEvt=Date.now();};
     rec.onresult=e=>{lastEvt=Date.now();if(Date.now()<muteUntil)return;let interim='',fin=false;
-      for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const al=[];for(let k=1;k<r.length;k++)al.push(r[k].transcript);hear(r[0].transcript,true,al);fin=true;}else interim+=r[0].transcript+' ';}
+      for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const al=[];for(let k=1;k<r.length;k++)al.push(r[k].transcript);clearTimeout(earlyT);earlyFinal(r[0].transcript,al);fin=true;}else interim+=r[0].transcript+' ';}
       if(fin)lastFin=Date.now();
-      if(interim.trim()){hear(interim,false);
+      if(interim.trim()){hear(interim,false);clearTimeout(earlyT);const it=interim.trim();earlyT=setTimeout(()=>earlyFire(it),650);
         // كلام طويل بلا توقف: نُنهي المقطع ليُعالج ويبدأ الاستماع من جديد فوراً
         if(!MOBILE&&Date.now()-lastFin>12000&&interim.trim().split(/\s+/).length>22){lastFin=Date.now();try{rec.stop();}catch(_){}}}};
     rec.onerror=e=>{lastWhy=e.error;gaps++;mst('توقف: '+(WHY[e.error]||e.error)+' — أعيد…',true);
