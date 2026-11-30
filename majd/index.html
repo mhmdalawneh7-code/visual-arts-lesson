@@ -260,6 +260,7 @@ const LOOK={B:'bdp',D:'dbq',F:'ftl',G:'gqj',J:'jgi',L:'lit',M:'mnw',O:'oac',Q:'q
 const MODES=[
  {id:'mix',pic:'🏆',t:'تحدي الاختبار',s:'أسئلة منوّعة مثل الاختبار تمامًا',hero:1},
  {id:'oral',pic:'🎤',t:'الاختبار الشفوي',s:'محادثة + قراءة جهرية، وولي الأمر يقيّم',hero:1},
+ {id:'readx',pic:'📖',t:'اختبار القراءة الشفوي',s:'يقرأ بصوته والمايك يصحّح'},
  {id:'learn',pic:'📚',t:'تعلّم الحروف',s:'بطاقات الحروف والكلمات مع النطق'},
  {id:'phrases',pic:'📖',t:'جمل الوحدة',s:'جمل كتاب الطالب والتمارين مع النطق'},
  {id:'match',pic:'🔗',t:'اقرأ وصِل',s:'Read and match: الجملة مع الصورة'},
@@ -372,12 +373,28 @@ function lessonSteps(){
  st.push({t:'say',say:`Great job today, ${KID_EN}! You are a star! Goodbye!`,cap:'Goodbye! ⭐',ar:'قل: Goodbye',show:'<div class="big">⭐👋</div>',rep:'Goodbye!',last:1});
  return st;
 }
+const RSEC=[['quick','⚡ اختبار سريع (15 سؤالًا منوّعًا)'],['lname','١) أسماء الحروف'],['lsound','٢) أصوات الحروف والكلمات'],['read','٣) كلمات وعبارات الوحدة الثالثة'],['all','📋 القراءة كاملة']];
+function readSteps(key){
+ const S={};
+ S.lname=shuf(LETTERS).map(l=>({t:'read',sec:'أسماء الحروف',say:'What letter is this? Read it!',show:`<div class="readtxt" style="font-size:72px">${l}${l.toLowerCase()}</div>`,rep:l,model:l}));
+ S.lsound=shuf(LETTERS).map(l=>{const ws=W.filter(w=>w.l===l&&w.w!=='ball').map(w=>w.w);return{t:'read',sec:'أصوات الحروف والكلمات',say:'Read the letter and the words!',show:`<div class="readtxt" style="font-size:56px">${l}${l.toLowerCase()}</div><div class="readtxt">${ws.join(' &nbsp; ')}</div>`,rep:`${l}, ${ws.join(', ')}`,model:`${l}. ${ws.join(', ')}`}});
+ S.read=[...shuf(U3).map(([w])=>({t:'read',sec:'كلمات الوحدة الثالثة',say:'Read the word!',show:`<div class="readtxt" style="font-size:48px">${w}</div>`,rep:w,model:w})),...shuf(PHR).map(p=>({t:'read',sec:'عبارات الوحدة الثالثة',say:'Read it!',show:`<div class="readtxt">${esc(p.s)}</div>`,rep:p.s,model:p.s}))];
+ let st=key==='all'?[...S.lname,...S.lsound,...S.read]:key==='quick'?[...S.lname.slice(0,4),...S.lsound.slice(0,4),...S.read.filter(x=>x.sec.startsWith('كلمات')).slice(0,3),...S.read.filter(x=>x.sec.startsWith('عبارات')).slice(0,4)]:S[key];
+ st=st.map(s=>({...s,cap:'📖 '+s.sec,ar:'اقرأ بصوتك ثم اضغط 🎤 أو «قرأتها»'}));
+ st[0]={...st[0],say:`Hello, ${KID_EN}! Let's read. `+st[0].say};
+ return st;
+}
+function readMenu(){
+ $('home').classList.add('hide');$('game').classList.remove('hide');window.scrollTo(0,0);G=null;$('dots').innerHTML='';
+ $('stage').innerHTML=`<div class="coach"><img src="img/rabbit.webp" class="ron sm" alt=""><div class="bub sm">اختبار القراءة الشفوي مع ${TNAME}: اختر الجزء</div></div><div class="phl">
+ ${RSEC.map(([k,t],i)=>`<button class="ph" style="direction:rtl${i===0?';background:var(--coral);color:#fff':''}" data-rs="${k}"><span class="ps" style="font-size:18px">${t}</span><span>${k==='quick'?15:readSteps(k).length}</span></button>`).join('')}</div>`;
+}
 function lesson(){
  $('home').classList.add('hide');$('game').classList.remove('hide');window.scrollTo(0,0);
  G={lesson:1,qs:lessonSteps(),i:0,score:0,res:[]};lshow();
 }
 function lshow(){
- const s=G.qs[G.i];dots();
+ const s=G.qs[G.i];dots();G.mic=0;
  const stkKey=k=>W.some(w=>w.w===k)?k:k;
  let mid='';
  if(s.t==='ask')mid=`<div class="share">${s.show}</div><div class="lopts">${s.opts.map(o=>`<button class="lo" data-lo="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
@@ -402,7 +419,9 @@ function lmic(){
   const said=[r.text||'',...(r.alts||[])];
   if(s.t==='say'||s.t==='read'){const ok=said.some(x=>hscore(x,s.rep)>=.6);
    if(ok){G.res[G.i]=G.res[G.i]||'ok';if(G.res[G.i]==='ok')G.score++;sfx.ok();dots();return tsay(PRAISE[Math.random()*PRAISE.length|0],lnext)}
-   G.mic=(G.mic||0)+1;sfx.bad();return tsay(s.t==='read'?'Try again! Read it slowly.':`Try again! Say: ${s.rep}`)}
+   G.mic=(G.mic||0)+1;sfx.bad();
+   if(G.exam&&G.mic>=2){G.res[G.i]='no';(G.miss=G.miss||[]).push(s.model||s.rep);dots();$('heard').textContent+=' — سنتدرّب عليها لاحقًا';return tsay('Good try! Listen: '+s.rep,lnext)}
+   return tsay(s.t==='read'?'Try again! Read it slowly.':`Try again! Say: ${s.rep}`)}
   const opts=s.opts,lab=o=>s.t==='pick'?(STK.find(x=>x.k===o)||{w:o}).w:o;
   let bi=-1,bs=0;opts.forEach((o,i)=>{const sc=Math.max(...said.map(x=>hfull(x,lab(o))));if(sc>bs){bs=sc;bi=i}});
   if(bi<0||bs<.5){sfx.bad();return tsay('Sorry, I did not hear you. Try again!')}
@@ -410,6 +429,12 @@ function lmic(){
  });
 }
 function lnext(){G.i++;if(G.i<G.qs.length)return lshow();
+ if(G.exam){const n=G.qs.length,s=G.score,pc=s/n;store.total+=s;save();$('total').textContent='⭐ '+store.total;
+  $('stage').innerHTML=`<div class="end pop"><div class="stars">${pc>=.9?'⭐⭐⭐':pc>=.6?'⭐⭐☆':pc>=.3?'⭐☆☆':'☆☆☆'}</div><h2>قرأ ${KID_AR} ${s} من ${n}</h2>
+  ${G.miss&&G.miss.length?`<div style="text-align:start;background:var(--sky2);border-radius:16px;padding:10px 14px;margin-top:8px"><b>يحتاج تدريب (اضغط للاستماع):</b><div class="phl" style="margin-top:6px">${G.miss.map(m=>`<button class="ph" data-say="${esc(m)}"><span class="ps">${esc(m)}</span><span>🔊</span></button>`).join('')}</div></div>`:'<p>ممتاز! قرأ كل شيء صح 🎉</p>'}
+  ${pc>=.6?'<p>ربحت هدية! 👇</p><button class="gift" id="gift" aria-label="افتح الهدية"><img src="img/present.webp" alt=""></button>':''}
+  <div class="row"><button class="btn" id="rsagain">اختبار جديد</button><button class="btn alt" id="home2">الخريطة</button></div></div>`;
+  if(pc>=.6){sfx.win();confetti()}tsay(pc>=.6?`Great reading, ${KID_EN}!`:`Good try, ${KID_EN}! Let's practise.`);return}
  G.lvl=null;store.total+=G.score;save();$('total').textContent='⭐ '+store.total;
  $('stage').innerHTML=`<div class="end pop"><h2>انتهى الدرس! أحسنت 🎉</h2><p>المعلمة أعطتك هدية! اضغط عليها 👇</p><button class="gift" id="gift" aria-label="افتح الهدية"><img src="img/present.webp" alt=""></button></div>`;
  sfx.win();confetti();
@@ -418,6 +443,7 @@ function renderKid(){
  const got=new Set(store.stk).size,un=Math.min(store.un,LEVELS.length-1);
  $('kid').innerHTML=`<div class="kidtop"><img src="img/rabbit.webp" class="ron" alt="رون"><div class="bub">${store.un===0&&!store.lv.length?'مرحبًا! أنا رون 🐰<br>العب معي واربح ملصقات!':store.un>=LEVELS.length?'أنهيت كل المراحل! أنت بطل 🏆<br>العب أي مرحلة مرة ثانية':'هيا نكمل المغامرة!<br>المرحلة '+(un+1)+' تنتظرك ✨'}</div></div>
  <button class="lesson-btn" id="lessonb">${TEACH}<span><b>درس مع ${TNAME}</b><small>معلمة أونلاين تكلّم ${KID_AR} وتسأله</small></span><span class="lv">LIVE</span></button>
+ <button class="album-btn" id="readb" style="background:#22b36b">📖 اختبار القراءة الشفوي</button>
  <button class="album-btn" id="album">📒 ألبوم الملصقات <span>${got} / ${STK.length}</span></button>
  <div class="map">${LEVELS.map(([m,ic,t],i)=>{const lock=i>store.un,st=store.lv[i]||0,cur=i===un&&store.un<LEVELS.length;
   return`<button class="node${lock?' lock':''}${cur?' cur':''}${st&&!cur?' done':''}" data-lv="${i}" style="--x:${[50,22,50,78][i%4]}%" aria-label="المرحلة ${i+1}: ${t}">${cur?'<img src="img/rabbit.webp" class="rm" alt="">':''}${lock?'🔒':ic}<span class="num">${i+1}</span><span class="st">${st?'⭐'.repeat(st):''}</span></button>`}).join('')}</div>`;
@@ -470,6 +496,7 @@ let G=null;
 function start(mode,lvl){
  $('home').classList.add('hide');$('game').classList.remove('hide');window.scrollTo(0,0);
  if(mode==='oral'){$('dots').innerHTML='';G=null;return oralMenu()}
+ if(mode==='readx')return readMenu();
  if(mode==='learn'){$('dots').innerHTML='';G=null;return learn()}
  if(mode==='phrases'){$('dots').innerHTML='';G=null;return phrases()}
  G={mode,qs:build(mode),i:0,score:0,res:[],lvl};if(lvl!=null)G.qs=G.qs.slice(0,mode==='spell'?4:6);show();
@@ -586,6 +613,7 @@ $('stage').addEventListener('change',e=>{
 $('kid').addEventListener('click',e=>{
  if(e.target.closest('#album')){sfx.open();return album()}
  if(e.target.closest('#lessonb')){sfx.open();return lesson()}
+ if(e.target.closest('#readb')){sfx.open();return readMenu()}
  const n=e.target.closest('[data-lv]');if(!n)return;const i=+n.dataset.lv;
  if(i>store.un){sfx.bad();return}
  sfx.open();start(LEVELS[i][0],i);
@@ -605,6 +633,8 @@ $('stage').addEventListener('click',e=>{
    lo.classList.add('bad');lo.disabled=true;G.res[G.i]=G.res[G.i]||'no';sfx.bad();dots();return tsay('Try again!')}
   return;
  }
+ const rs=t.closest('[data-rs]');if(rs){sfx.open();G={lesson:1,exam:1,rkey:rs.dataset.rs,qs:readSteps(rs.dataset.rs),i:0,score:0,res:[],miss:[]};return lshow()}
+ if(t.closest('#rsagain'))return readMenu();
  const oq=G&&G.qs&&G.qs[G.i];
  if(oq&&oq.oral){
   if(t.closest('#ask'))return say(oq.ask);
