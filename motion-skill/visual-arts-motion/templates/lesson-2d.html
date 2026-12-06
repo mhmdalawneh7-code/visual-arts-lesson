@@ -86,5 +86,10 @@ window.renderAt = function (t) {
   }
   if (t >= B.scene3) scene3(t);
 };
-window.renderAt(0);
+// تشغيل مباشر في المتصفح: يعيد التشغيل كل TOTAL ثانية. عند التصدير يُستدعى renderAt من render.mjs.
+if (!q.has('t') && !q.has('scale')) {
+  const t0 = performance.now();
+  const loop = now => { const t = ((now - t0) / 1000) % TOTAL; window.renderAt(t); requestAnimationFrame(loop); };
+  window.ready.then(() => requestAnimationFrame(loop));
+} else { window.renderAt(parseFloat(q.get('t') || '0')); }
 </script></body></html>
