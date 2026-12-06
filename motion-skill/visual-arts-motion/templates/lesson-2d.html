@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>درس الفنون البصرية</title>
+<style>
+  html,body{margin:0;background:#000;height:100%} body{display:flex;align-items:center;justify-content:center}
+  canvas{width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;display:block}
+</style></head><body><canvas id="c"></canvas>
+<script>
+// قالب فيديو درس بالعربية (ثنائي الأبعاد). عقد الصفحة: renderAt(t) على اللوحة #c، و TOTAL، و ready، و EVENTS، و ?scale=.
+// كل الأوقات في كتلة واحدة في الأعلى: تغيير التوقيت سطر واحد.
+const W = 1920, H = 1080, q = new URLSearchParams(location.search), SCALE = parseFloat(q.get('scale') || '1');
+const cv = document.getElementById('c'); cv.width = W * SCALE; cv.height = H * SCALE; const ctx = cv.getContext('2d');
+
+const C = { bg: '#FFF8EC', ink: '#1d1d24', sun: '#F5C542', blue: '#2F6FDE', sphere: '#4C8BF5', shadow: '#3a3a48', accent: '#E8553D' };
+const FONT = '"Cairo","Tajawal","Tahoma","Arial",sans-serif';
+
+// ---- الأوقات (بالثواني) ----
+const B = { scene1: 0, scene2: 2.5, morph: 5.6, scene3: 6.0 }, TOTAL = 8;
+window.TOTAL = TOTAL;
+window.EVENTS = [{ name: 'عنوان', t: B.scene1 }, { name: 'الظل', t: B.scene2 }, { name: 'الخاتمة', t: B.scene3 }];
+
+// خط عربي اختياري من مجلد fonts/. إن لم يوجد يُستخدم الخط الاحتياطي دون توقف.
+window.ready = (async () => {
+  try { const f = new FontFace('Cairo', 'url(fonts/Cairo-Bold.ttf)', { weight: '700' }); await f.load(); document.fonts.add(f); } catch (e) {}
+})();
+
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const prog = (t, a, b) => clamp01((t - a) / (b - a));
+const easeOut = k => 1 - Math.pow(1 - clamp01(k), 3);
+const easeInOut = k => { k = clamp01(k); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+
+// نص عربي يظهر كلمة كلمة: من الضبابية إلى الوضوح مع ارتفاع صغير. x هو الحافة اليمنى للسطر.
+function wordsRTL(text, x, y, t, t0, size, color, align = 'right') {
+  ctx.save(); ctx.font = `700 ${size}px ${FONT}`; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = color;
+  const words = text.split(' ');
+  const space = ctx.measureText(' ').width;
+  const widths = words.map(w => ctx.measureText(w).width);
+  const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+  let cursor = align === 'center' ? x + total / 2 : x; // في الوسط نبدأ من طرف السطر اليمين
+  words.forEach((w, i) => {
+    const k = easeOut(prog(t, t0 + i * 0.08, t0 + i * 0.08 + 0.5));
+    ctx.save(); ctx.globalAlpha = k; ctx.filter = `blur(${((1 - k) * 8).toFixed(2)}px)`;
+    ctx.textAlign = 'right'; ctx.fillText(w, cursor, y + (1 - k) * 24);
+    ctx.restore();
+    cursor -= widths[i] + space;
+  });
+  ctx.restore();
+}
+
+function scene1(t) { // العنوان
+  wordsRTL('الظل', 960, 560, t, 0.3, 150, C.ink, 'center');
+}
+
+function scene2(t) { // الشمس تصنع ظلاً على الأرض
+  const sunX = 520, sunY = 420, sunR = 110, ballX = 1300, ballY = 420, ballR = 190, floorY = 760;
+  const appear = easeOut(prog(t, 0, 0.8));
+  // الشمس
+  ctx.save(); ctx.globalAlpha = appear; ctx.fillStyle = C.sun; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  // الأرض
+  ctx.fillStyle = '#EADCC4'; ctx.fillRect(0, floorY, W, H - floorY);
+  // الظل يكبر تحت الكرة
+  const s = easeInOut(prog(t, 0.6, 2.2));
+  ctx.save(); ctx.globalAlpha = 0.35 * s; ctx.fillStyle = C.shadow; ctx.beginPath();
+  ctx.ellipse(ballX + 60 * s, floorY + 6, ballR * (0.9 + 0.5 * s), 26, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  // الكرة
+  ctx.save(); ctx.globalAlpha = easeOut(prog(t, 0.2, 1)); ctx.fillStyle = C.sphere; ctx.beginPath(); ctx.arc(ballX, ballY, ballR, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  wordsRTL('الضوء يصنع الظل', 960, 910, t, 1.8, 64, C.ink, 'center');
+}
+
+function scene3(t) { // الخاتمة
+  ctx.fillStyle = C.blue; ctx.fillRect(0, 0, W, H);
+  wordsRTL('ارسم ظل كوبك على الورق.', 960, 500, t, 0.2, 80, '#ffffff', 'center');
+  wordsRTL('وأرِ معلمك كيف تتجه الشمس.', 960, 620, t, 1.0, 56, '#dfe9ff', 'center');
+}
+
+window.renderAt = function (t) {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  if (t < B.scene2) scene1(t);
+  else if (t < B.scene3) scene2(t);
+  else scene3(t);
+  // التحول: دائرة زرقاء تكبر من المركز وتملأ الإطار قبل الخاتمة (شكل يتحول إلى شكل)
+  if (t >= B.morph && t < B.scene3 + 0.6) {
+    const r = easeInOut(prog(t, B.morph, B.scene3 + 0.4)) * 1500;
+    if (t < B.scene3) { ctx.save(); ctx.fillStyle = C.blue; ctx.beginPath(); ctx.arc(960, 540, r, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+  }
+  if (t >= B.scene3) scene3(t);
+};
+window.renderAt(0);
+</script></body></html>
